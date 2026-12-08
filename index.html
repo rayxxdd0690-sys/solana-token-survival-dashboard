@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Solana Token Survival Dashboard — Long Tail</title>
+<meta name="description" content="Which Solana tokens still have real market life? A survival score from CoinGecko data: liquidity, scale, momentum resilience and drawdown survival.">
+<style>
+:root{--bg:#0d0b1e;--card:#1a1735;--card2:#120f2b;--line:#342e5e;--text:#f2efff;--muted:#a79fd1;--a:#8b5cf6;--b:#22d3ee;--good:#34d399;--warn:#fbbf24;--bad:#f87171;--mid:#60a5fa}
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
+.w{max-width:1120px;margin:0 auto;padding:26px 16px 60px}
+h1{font-size:28px;margin:0 0 6px}.s{color:var(--muted);line-height:1.7;max-width:820px}
+.badge{display:inline-block;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:700;letter-spacing:.04em;vertical-align:middle}
+.badge.live{background:#064e3b;color:#6ee7b7;border:1px solid #10b981}
+.badge.demo{background:#713f12;color:#fde68a;border:1px solid #f59e0b}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:16px}
+button{padding:9px 16px;border-radius:10px;border:0;background:var(--a);color:#fff;cursor:pointer;font-size:14px;font-weight:600}
+button.g{background:transparent;border:1px solid var(--line);color:var(--text)}
+button.on{background:var(--b);color:#06202b}
+button:disabled{opacity:.5;cursor:default}
+input[type=search]{padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--text);font-size:14px;min-width:200px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:14px}
+.kpi{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:14px}.kpi b{font-size:22px;color:var(--b);display:block}.kpi span{color:var(--muted);font-size:13px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:820px){.grid2{grid-template-columns:1fr}}
+canvas.chart{width:100%;background:var(--card2);border:1px solid var(--line);border-radius:12px;margin-top:10px}
+table{border-collapse:collapse;width:100%;font-size:13px;margin-top:12px}
+td,th{border:1px solid var(--line);padding:6px 8px;text-align:right;white-space:nowrap}
+th{background:#241e4d;cursor:pointer;user-select:none}th:hover{background:#2e2560}
+td.l,th.l{text-align:left}.tblwrap{overflow-x:auto}
+.pill{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700}
+.pill.thriving{background:#064e3b;color:#6ee7b7}.pill.alive{background:#1e3a5f;color:#93c5fd}
+.pill.fragile{background:#713f12;color:#fde68a}.pill.zombie{background:#5f1d1d;color:#fca5a5}.pill.nodata{background:#374151;color:#d1d5db}
+.scorebar{height:8px;border-radius:4px;background:#241e4d;min-width:70px}.scorebar i{display:block;height:8px;border-radius:4px}
+.pos{color:var(--good)}.neg{color:var(--bad)}
+.sharegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:12px}
+.sharecard{background:linear-gradient(135deg,#241e4d,#120f2b);border:1px solid var(--line);border-radius:12px;padding:14px}
+.sharecard b{font-size:17px}.sharecard .big{font-size:30px;color:var(--b);font-weight:800}
+small,.small{color:var(--muted);font-size:12.5px;line-height:1.65}
+code{background:var(--card2);border:1px solid var(--line);border-radius:6px;padding:1px 5px;font-size:12px}
+.formula{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:14px;font-size:13.5px;line-height:1.9;overflow-x:auto}
+.walletbox{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+a{color:var(--b)}
+.trajgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:12px}
+.trajcard{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px}
+.trajcard canvas{width:100%;background:#0d0b1e;border:1px solid var(--line);border-radius:8px;margin-top:8px}
+.pill.surging{background:#064e3b;color:#6ee7b7}.pill.recovering{background:#1e3a5f;color:#93c5fd}
+.pill.holding{background:#2e2560;color:#c4b5fd}.pill.flatlining{background:#374151;color:#d1d5db}.pill.fading{background:#5f1d1d;color:#fca5a5}
+.postbox{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px;white-space:pre-wrap;font-size:13.5px;line-height:1.6}
+.postbox .row{margin-top:8px}
+.zombie-flag{color:#fca5a5;font-weight:800}
+.empty{border:1px dashed var(--line);border-radius:12px;padding:16px;color:var(--muted);margin-top:12px;line-height:1.65}
+.loading{color:var(--b);font-weight:600}
+.judgemap{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:12px}
+.judgemap>div{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:14px;line-height:1.65;font-size:13.5px}
+.hero{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:14px;align-items:stretch}@media(max-width:820px){.hero{grid-template-columns:1fr}}
+.hero .bigstat{font-size:64px;font-weight:900;color:var(--b);line-height:1}
+.hero .vs{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:14px}
+.hero .vs .score{font-size:34px;font-weight:800}
+.attrib{margin-top:18px;border-top:1px solid var(--line);padding-top:12px}
+</style></head><body><div class="w">
+
+<h1>Solana Token Survival Dashboard <span id="modeBadge" class="badge demo">LOADING…</span></h1>
+<p class="s">Most tokens die quietly: volume dries up, price bleeds, nobody notices. This dashboard scores every Solana-ecosystem token on whether it still has real market life — liquidity, scale, momentum resilience and drawdown survival — using CoinGecko market data. Built for the CoinGecko × Superteam <b>Long Tail</b> hackathon (Analytics, Data &amp; Media track).</p>
+
+<div class="card hero" id="hero">
+  <div><div class="bigstat" id="heroAlive">···</div>
+  <p class="s" style="margin:8px 0 0">of tracked Solana tokens still score <b>“alive”</b> (≥50/100) right now. The rest are fading — or already zombies. <span class="small">Data by <a href="https://www.coingecko.com" target="_blank" rel="noopener">CoinGecko</a>.</span></p></div>
+  <div class="vs"><span class="pill thriving">Most alive</span><div class="score" id="heroTopScore">—</div><b id="heroTopName">Loading…</b><div class="small" id="heroTopMeta"></div></div>
+  <div class="vs"><span class="pill zombie">Fading fastest</span><div class="score" id="heroBotScore">—</div><b id="heroBotName">Loading…</b><div class="small" id="heroBotMeta"></div></div>
+</div>
+
+<div class="card">
+  <div class="row" style="margin-top:0">
+    <button id="refreshBtn">↻ Refresh live data</button>
+    <button class="g" id="demoBtn">View demo data</button>
+    <button class="g" id="csvBtn">Download CSV</button>
+    <span class="small" id="srcLine">Data by <a href="https://www.coingecko.com" target="_blank" rel="noopener">CoinGecko</a> · category <code>solana-ecosystem</code></span>
+  </div>
+  <div class="kpis" id="kpis"><div class="kpi"><span>Loading market data…</span><b class="loading">···</b></div></div>
+  <p class="small" id="updatedLine"></p>
+</div>
+
+<div class="grid2">
+  <div class="card"><h3 style="margin:0">Survival bands</h3><canvas class="chart" id="bandChart" width="520" height="260"></canvas>
+  <p class="small">Share of tracked tokens by survival band. “Alive” = score ≥ 50.</p></div>
+  <div class="card"><h3 style="margin:0">Alive rate by market-cap tier</h3><canvas class="chart" id="tierChart" width="520" height="260"></canvas>
+  <p class="small">Do small tokens die faster? % of tokens scoring ≥ 50 within each size tier.</p></div>
+</div>
+
+<div class="card"><h3 style="margin:0">Scale vs survival</h3><canvas class="chart" id="scatter" width="1080" height="300"></canvas>
+<p class="small">Each dot is a token: x = market cap (log scale), y = survival score. Bottom-right dots are the interesting ones — big but fading. Top-left dots are small but alive.</p></div>
+
+<div class="card">
+  <h3 style="margin:0">30-day trajectories — recovering or flatlining?</h3>
+  <p class="s">A score is a snapshot; a trajectory is a story. For the top 10 tokens by market cap we fetch 30 days of CoinGecko price history (<code>coins/{id}/market_chart</code>) and classify each path: <b>Surging</b>, <b>Recovering</b> (bounced ≥15% off its trough), <b>Holding</b>, <b>Flatlining</b> (barely moves — the quietest death), or <b>Fading</b> (down ≥20% over 30 days).</p>
+  <div class="row">
+    <button id="trajBtn">Load 30-day trajectories (top 10)</button>
+    <span class="small" id="trajStatus">Not loaded yet — requests run one at a time to respect CoinGecko rate limits.</span>
+  </div>
+  <div id="trajGrid"><div class="empty">No trajectories yet. Press the button above: each token gets a 30-day chart with its slope, max drawdown and classification. If the history endpoint is rate-limited, the card falls back to the 7-day sparkline and says so.</div></div>
+</div>
+
+<div class="card">
+  <h3 style="margin:0">Shareable summary</h3>
+  <div class="sharegrid" id="shareCards"></div>
+  <div class="row">
+    <button id="copyBtn">Copy X-ready summary</button>
+    <button class="g" id="pngBtn">Download summary card (PNG)</button>
+    <span class="small" id="copyMsg"></span>
+  </div>
+  <h3 style="margin:18px 0 0">Daily Survival Report — ready-to-post X thread</h3>
+  <p class="s">One click turns today's data into a 5-post thread: headline stat, most alive, biggest zombie, tier insight, methodology. Copy each post, or copy the whole thread.</p>
+  <div class="row">
+    <button id="threadBtn">Generate today's thread</button>
+    <button class="g" id="threadAllBtn">Copy whole thread</button>
+    <span class="small" id="threadMsg"></span>
+  </div>
+  <div id="threadBox"><div class="empty">No thread generated yet — it is built from the data currently on screen, so refresh live data first for a live report.</div></div>
+</div>
+
+<div class="card">
+  <h3 style="margin:0">Token table</h3>
+  <div class="row">
+    <input type="search" id="q" placeholder="Search name or symbol…">
+    <button class="g bandf on" data-band="all">All</button>
+    <button class="g bandf" data-band="thriving">Thriving</button>
+    <button class="g bandf" data-band="alive">Alive</button>
+    <button class="g bandf" data-band="fragile">Fragile</button>
+    <button class="g bandf" data-band="zombie">Zombie</button>
+    <span class="small">Click a column header to sort.</span>
+  </div>
+  <div class="tblwrap" id="tbl"></div>
+</div>
+
+<div class="card">
+  <h3 style="margin:0">Your Solana wallet — are you holding zombies? (read-only)</h3>
+  <p class="s">Connect Phantom and this panel reads your SPL token accounts from a public Solana RPC endpoint (<code>getTokenAccountsByOwner</code>, both token programs), maps each mint to its CoinGecko id, and scores what you actually hold. Holdings scoring <b>&lt;30 are flagged as zombie holdings</b>. Tokens outside the scored universe are shown as <b>unscored</b> — never given an invented score. <b>Read-only by design:</b> this page never requests a signature and never sends a transaction.</p>
+  <div class="walletbox">
+    <button id="walletBtn">Connect Phantom (read-only)</button>
+    <button class="g" id="sampleWalletBtn">Preview with sample holdings</button>
+    <span class="mono" id="walletInfo">Not connected.</span>
+  </div>
+  <div id="holdingsBox"><div class="empty">No wallet connected. Connect Phantom to score your real holdings, or use the sample preview to see how the panel works (sample amounts are illustrative).</div></div>
+  <p class="small">No Phantom? Install it from <a href="https://phantom.com" target="_blank" rel="noopener">phantom.com</a>, then reload this page. The dashboard works fully without a wallet. Mint→CoinGecko mapping covers major Solana tokens; anything else is honestly labelled unscored.</p>
+</div>
+
+<div class="card">
+  <h3 style="margin:0">For judges — how the criteria map to this app</h3>
+  <div class="judgemap">
+    <div><b>Working product.</b> One self-contained HTML file, zero dependencies, no build step. It fetches live data on load, degrades to a clearly labelled demo dataset offline, and every number on screen is computed in-page from API responses — open it and it runs.</div>
+    <div><b>CoinGecko role.</b> All market data is CoinGecko: <code>coins/markets?category=solana-ecosystem</code> (price, market cap, volume, 7d/30d change, ATH change, sparklines) feeds the Survival Score, and <code>coins/{id}/market_chart</code> (30 days) feeds the trajectory classifier. Paste an Analyst key into one constant and every request switches to the pro API.</div>
+    <div><b>Solana role.</b> The tracked universe is the Solana ecosystem anchored by SOL. The wallet panel connects Phantom read-only and reads real on-chain state via Solana RPC (<code>getBalance</code>, <code>getTokenAccountsByOwner</code> across both token programs), then scores the user's actual SPL holdings and flags zombie positions.</div>
+    <div><b>Data story &amp; media.</b> “Most tokens die quietly” becomes three shareable artifacts: most-alive / fading-fastest cards, a 1200×630 PNG summary card, and a one-click 5-post Daily Survival Report thread — plus CSV export for anyone who wants to dig deeper.</div>
+  </div>
+</div>
+
+<div class="card">
+  <h3 style="margin:0">How the Survival Score works (0–100)</h3>
+  <div class="formula">
+    <b>Liquidity — 35 pts.</b> <code>35 × (1 − e<sup>−(vol/mcap)/0.05</sup>)</code> where vol/mcap = 24h volume ÷ market cap (CoinGecko <code>total_volume / market_cap</code>). A token trading 10% of its market cap daily earns ~30 pts; one trading 0.5% earns ~3 pts. Dead tokens have no volume — this is the strongest life signal.<br>
+    <b>Scale — 25 pts.</b> <code>25 × clamp((log₁₀(market cap) − 5) / 5, 0, 1)</code>. $100k market cap → 0 pts, $10B → 25 pts. Bigger tokens have more holders, listings and staying power.<br>
+    <b>Momentum resilience — 25 pts.</b> <code>15 × clamp((30d% + 50)/100, 0, 1) + 10 × clamp((7d% + 30)/60, 0, 1)</code>. A token down 50%+ over 30 days scores 0 here; flat-to-up scores near full.<br>
+    <b>Drawdown survival — 15 pts.</b> <code>15 × clamp((100 + ATH change%) / 100, 0, 1)</code>. Still within 10% of its all-time high → ~13.5 pts; down 95% from ATH → ~0.75 pts. Missing ATH data → neutral 7.5 pts.<br>
+    <b>Bands:</b> ≥70 Thriving · 50–69 Alive · 30–49 Fragile · &lt;30 Zombie. Missing market-cap or volume data → flagged “No data”, score shown but excluded from alive-rate stats.
+  </div>
+  <p class="small"><b>Excluded from tracking:</b> stablecoins (USDT, USDC, USDe…), wrapped/bridged assets (wBTC, cbBTC…), liquid-staking derivatives (jitoSOL…) and tokenized funds (BUIDL…). “Survival” is not a meaningful question for a $1-pegged or 1:1-backed asset, and their volume would otherwise bury the signal. SOL itself is kept as the ecosystem anchor.</p>
+  <p class="small">Honest limits: vol/mcap is a liquidity <i>proxy</i>, not order-book depth; wash trading can inflate volume; the score measures market life, not project quality or investment merit. Not financial advice.</p>
+</div>
+
+<p class="small">Data: CoinGecko API (<code>coins/markets</code>, category <code>solana-ecosystem</code>; <code>coins/{id}/market_chart</code> for 30-day trajectories). Solana RPC: public mainnet-beta endpoint, read-only calls only (<code>getBalance</code>, <code>getTokenAccountsByOwner</code>). When the API is unreachable or rate-limited, the page falls back to a clearly labelled demo dataset with illustrative values — never presented as live market data.</p>
+<p class="small attrib">Data by <a href="https://www.coingecko.com" target="_blank" rel="noopener">CoinGecko</a> · Built for the CoinGecko × Superteam Long Tail hackathon (Analytics, Data &amp; Media) · Solana RPC reads are public and read-only · Not financial advice.</p>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   CONFIG — paste Zhang's CoinGecko Analyst API key here.
+   With a key: requests go to pro-api.coingecko.com with header
+   x-cg-pro-api-key (Analyst plan). Without: public demo API.
+   NEVER commit a real key to a public repo — for the public
+   GitHub submission, leave the placeholder in place.
+   ============================================================ */
+const COINGECKO_API_KEY = "YOUR_COINGECKO_ANALYST_API_KEY_HERE";
+const SOLANA_RPC = "https://api.mainnet-beta.solana.com";
+const $ = id => document.getElementById(id);
+
+/* SCORE-START (pure functions — unit-tested by test harness) */
+function clamp(x, lo, hi){ return Math.min(hi, Math.max(lo, x)); }
+function survivalScore(t){
+  const mcap = (typeof t.market_cap === "number" && t.market_cap > 0) ? t.market_cap : null;
+  const vol  = (typeof t.total_volume === "number" && t.total_volume >= 0) ? t.total_volume : null;
+  const hasData = mcap !== null && vol !== null;
+  let liq = 0, scale = 0, mom = 0, dd = 7.5, ratio = null;
+  if (hasData){
+    ratio = vol / mcap;
+    liq = 35 * (1 - Math.exp(-ratio / 0.05));
+    scale = 25 * clamp((Math.log10(mcap) - 5) / 5, 0, 1);
+  }
+  const c30 = (typeof t.price_change_percentage_30d_in_currency === "number") ? t.price_change_percentage_30d_in_currency : null;
+  const c7  = (typeof t.price_change_percentage_7d_in_currency === "number") ? t.price_change_percentage_7d_in_currency : null;
+  if (c30 !== null) mom += 15 * clamp((c30 + 50) / 100, 0, 1);
+  if (c7  !== null) mom += 10 * clamp((c7 + 30) / 60, 0, 1);
+  if (typeof t.ath_change_percentage === "number") dd = 15 * clamp((100 + t.ath_change_percentage) / 100, 0, 1);
+  const total = liq + scale + mom + dd;
+  return { score: Math.round(total * 10) / 10, liq: Math.round(liq*10)/10, scale: Math.round(scale*10)/10,
+           mom: Math.round(mom*10)/10, dd: Math.round(dd*10)/10, ratio, hasData };
+}
+function bandOf(s){
+  if (!s.hasData) return "nodata";
+  if (s.score >= 70) return "thriving";
+  if (s.score >= 50) return "alive";
+  if (s.score >= 30) return "fragile";
+  return "zombie";
+}
+function tierOf(mcap){
+  if (!(typeof mcap === "number" && mcap > 0)) return "No data";
+  if (mcap >= 1e9) return "Large (>$1B)";
+  if (mcap >= 1e8) return "Mid ($100M–$1B)";
+  if (mcap >= 1e7) return "Small ($10M–$100M)";
+  return "Micro (<$10M)";
+}
+function median(arr){ if(!arr.length) return 0; const a=[...arr].sort((x,y)=>x-y); const m=Math.floor(a.length/2);
+  return a.length%2 ? a[m] : (a[m-1]+a[m])/2; }
+/* Stablecoins, wrapped/bridged assets, liquid-staking derivatives and
+   tokenized funds are excluded: "survival" is not a meaningful question
+   for an asset pegged to $1 or backed 1:1 by another asset, and their
+   huge volume would otherwise top the ranking and hide the story. */
+const EXCLUDE_IDS = new Set([
+  "blackrock-usd-institutional-digital-liquidity-fund","pax-gold",
+  "superstate-short-duration-us-government-securities-fund-ustb",
+  "janus-henderson-anemoy-aaa-clo-fund","ondo-us-dollar-yield","hashnote-usyc"
+]);
+function isExcluded(t){
+  const id = String(t.id || "").toLowerCase();
+  if (EXCLUDE_IDS.has(id)) return true;
+  return /usd|tether|dollar|wrapped|staked-sol|staked-usde|euro-coin|eurcv|xstock|tokenized|solv-btc|fbtc|^msol$/.test(id);
+}
+/* SCORE-END */
+
+/* V2-START (pure functions — unit-tested by test-v2.js) */
+/* Mint -> CoinGecko id map for major Solana tokens. Mints marked
+   verified:true were cross-checked against issuer/explorer sources on
+   2026-12-08 (SOL, USDC, USDT, BONK, JUP, RAY, PUMP). The rest are
+   long-standing canonical mints included from ecosystem knowledge and
+   flagged unverified in the README; a wrong entry can only cause a
+   holding to show as unscored or matched to the wrong major token, so
+   the map is deliberately limited to well-known mints. Stablecoins are
+   mapped so the wallet panel can label them honestly (they are excluded
+   from survival scoring by design). */
+const MINT_MAP = {
+  "So11111111111111111111111111111111111111112": { cg:"solana", sym:"SOL", name:"Solana (wrapped SOL account)", verified:true },
+  "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v": { cg:"usd-coin", sym:"USDC", name:"USD Coin", stable:true, verified:true },
+  "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB": { cg:"tether", sym:"USDT", name:"Tether", stable:true, verified:true },
+  "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN": { cg:"jupiter-exchange-solana", sym:"JUP", name:"Jupiter", aliases:["jupiter"], verified:true },
+  "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263": { cg:"bonk", sym:"BONK", name:"Bonk", verified:true },
+  "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R": { cg:"raydium", sym:"RAY", name:"Raydium", verified:true },
+  "pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn": { cg:"pump-fun", sym:"PUMP", name:"Pump", verified:true },
+  "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm": { cg:"dogwifhat", sym:"WIF", name:"dogwifhat", verified:false },
+  "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3": { cg:"pyth-network", sym:"PYTH", name:"Pyth Network", aliases:["pyth"], verified:false },
+  "orcaEKTdK7LKz57vaAYr9QeNsVEPfiu6QeMU1kektZE": { cg:"orca", sym:"ORCA", name:"Orca", verified:false },
+  "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL": { cg:"jito-governance-token", sym:"JTO", name:"Jito", aliases:["jito"], verified:false },
+  "rndrizKT3MK1iimdxRdWabcF7Zg7AR5T4nud4EkHBof": { cg:"render-token", sym:"RENDER", name:"Render", aliases:["render"], verified:false },
+  "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN": { cg:"official-trump", sym:"TRUMP", name:"Official Trump", verified:false },
+  "9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump": { cg:"fartcoin", sym:"FARTCOIN", name:"Fartcoin", verified:false },
+  "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr": { cg:"popcat", sym:"POPCAT", name:"Popcat", verified:false },
+  "MEW1gQWJ3nEXg2QgERiKu7FAFj79PHvQVREQUzScPP5": { cg:"cat-in-a-dogs-world", sym:"MEW", name:"cat in a dogs world", verified:false }
+};
+function lookupMint(mint){
+  if (typeof mint !== "string") return null;
+  return MINT_MAP[mint] || null;
+}
+function findScoredToken(entry, tokens){
+  if (!entry || !Array.isArray(tokens)) return null;
+  return tokens.find(t => t.id === entry.cg || (entry.aliases || []).includes(t.id)) || null;
+}
+/* Score a wallet's holdings against the tracked universe.
+   holdings: [{mint, amount, native?}] — native SOL uses mint "native:SOL".
+   Returns rows + summary. Unmapped or unlisted tokens are "unscored";
+   stablecoins are labelled, never scored; zombie = scored && score < 30. */
+function scoreHoldings(holdings, tokens){
+  const rows = (holdings || []).map(h => {
+    const amount = (typeof h.amount === "number" && isFinite(h.amount)) ? h.amount : 0;
+    if (h.mint === "native:SOL"){
+      const t = (tokens || []).find(x => x.id === "solana") || null;
+      return finishRow({ mint:h.mint, amount, sym:"SOL", name:"Solana (native)", entry:{cg:"solana",sym:"SOL"} }, t);
+    }
+    const entry = lookupMint(h.mint);
+    if (!entry) return { mint:h.mint, amount, sym:null, name:null, status:"unscored", reason:"Mint not in the built-in major-token map", score:null, band:null, zombie:false, value:null };
+    if (entry.stable) return { mint:h.mint, amount, sym:entry.sym, name:entry.name, status:"stablecoin", reason:"Stablecoin — excluded from survival scoring by design", score:null, band:null, zombie:false, value:amount };
+    return finishRow({ mint:h.mint, amount, sym:entry.sym, name:entry.name, entry }, findScoredToken(entry, tokens));
+  });
+  function finishRow(base, t){
+    if (!t || !t._s) return { ...base, status:"unscored", reason:"Not in the currently scored universe (top-100 category after exclusions)", score:null, band:null, zombie:false, value:null };
+    const price = (typeof t.current_price === "number") ? t.current_price : null;
+    return { ...base, status:"scored", reason:"", score:t._s.score, band:t._band, zombie: t._s.hasData && t._s.score < 30,
+             value: price !== null ? price * base.amount : null };
+  }
+  const scored = rows.filter(r => r.status === "scored");
+  const zombies = scored.filter(r => r.zombie);
+  const scoredValue = scored.reduce((s,r)=>s+(r.value||0),0);
+  const zombieValue = zombies.reduce((s,r)=>s+(r.value||0),0);
+  return { rows, summary: {
+    total: rows.length, scored: scored.length, zombies: zombies.length,
+    unscored: rows.filter(r=>r.status==="unscored").length,
+    stablecoins: rows.filter(r=>r.status==="stablecoin").length,
+    scoredValue, zombieValue,
+    zombieValuePct: scoredValue > 0 ? zombieValue/scoredValue*100 : 0,
+    valueWeightedScore: scoredValue > 0 ? scored.reduce((s,r)=>s+r.score*(r.value||0),0)/scoredValue : null
+  }};
+}
+/* Classify a price trajectory (oldest -> newest).
+   Returns {label, changePct, maxDrawdownPct, bouncePct, recentPct, points}. */
+function classifyTrajectory(prices){
+  const p = (prices || []).filter(v => typeof v === "number" && isFinite(v) && v > 0);
+  if (p.length < 5) return { label:"insufficient data", changePct:null, maxDrawdownPct:null, bouncePct:null, recentPct:null, points:p.length };
+  const avg = a => a.reduce((s,v)=>s+v,0)/a.length;
+  const head = avg(p.slice(0,3)), tail = avg(p.slice(-3));
+  const changePct = (tail/head - 1) * 100;
+  let peak = p[0], maxDD = 0, trough = p[0], troughIdx = 0;
+  p.forEach((v,i)=>{ if (v > peak) peak = v; const dd = (peak - v)/peak*100; if (dd > maxDD) maxDD = dd;
+    if (v < trough){ trough = v; troughIdx = i; } });
+  const bouncePct = (tail/trough - 1) * 100;
+  const q = Math.max(1, Math.floor(p.length/4));
+  const recentPct = (avg(p.slice(-q)) / avg(p.slice(-2*q, -q)) - 1) * 100;
+  const rangePct = (Math.max(...p) - Math.min(...p)) / avg(p) * 100;
+  let label;
+  if (rangePct < 8 && Math.abs(changePct) < 5) label = "flatlining";
+  else if (changePct >= 50) label = "surging";
+  else if (bouncePct >= 15 && troughIdx < p.length * 0.8 && recentPct > 0) label = "recovering";
+  else if (changePct <= -20) label = "fading";
+  else label = "holding";
+  return { label, changePct: Math.round(changePct*10)/10, maxDrawdownPct: Math.round(maxDD*10)/10,
+           bouncePct: Math.round(bouncePct*10)/10, recentPct: Math.round(recentPct*10)/10, points: p.length };
+}
+function tierAliveRates(tokens){
+  const tiers = ["Large (>$1B)","Mid ($100M–$1B)","Small ($10M–$100M)","Micro (<$10M)"];
+  return tiers.map(tier => {
+    const g = (tokens||[]).filter(t => t._tier === tier && t._s && t._s.hasData);
+    return { tier, n: g.length, alivePct: g.length ? g.filter(t=>t._s.score>=50).length/g.length*100 : null };
+  });
+}
+function xPost(s){ return s.length > 280 ? s.slice(0,277) + "…" : s; }
+/* Build the 5-post Daily Survival Report thread from enriched tokens. */
+function buildDailyThread(tokens, mode, dateStr){
+  const withData = (tokens||[]).filter(t => t._s && t._s.hasData);
+  const sorted = [...withData].sort((a,b)=>b._s.score-a._s.score);
+  const alivePct = withData.length ? withData.filter(t=>t._s.score>=50).length/withData.length*100 : 0;
+  const med = median(withData.map(t=>t._s.score));
+  const zombieCount = withData.filter(t=>t._s.score<30).length;
+  const tag = mode === "live" ? "Live @CoinGecko data" : "DEMO snapshot (illustrative values)";
+  const sym = t => "$" + String(t.symbol||"?").toUpperCase();
+  const top3 = sorted.slice(0,3).map(t=>`${sym(t)} ${t._s.score.toFixed(1)}`).join(" · ");
+  const worst = sorted[sorted.length-1];
+  const rates = tierAliveRates(tokens).filter(r=>r.alivePct!==null);
+  const big = rates[0], small = rates[rates.length-1];
+  const tierLine = (big && small && big.tier !== small.tier)
+    ? `Size is survival: ${big.alivePct.toFixed(0)}% of large caps (>$1B) score alive vs ${small.alivePct.toFixed(0)}% of ${small.tier.split(" (")[0].toLowerCase()} caps. The long tail dies first.`
+    : `Alive rate by size tier is in the dashboard — the long tail dies first.`;
+  return [
+    xPost(`${mode === "live" ? "" : "[DEMO] "}Solana Token Survival — Daily Report (${dateStr})\n${alivePct.toFixed(0)}% of ${withData.length} tracked Solana tokens still score "alive" (>=50/100). Median score ${med.toFixed(1)}. ${zombieCount} tokens are zombies (<30). Thread:`),
+    xPost(`Most alive right now: ${top3}.\nLiquidity is the life signal — these tokens still trade a real share of their market cap every day.`),
+    xPost(worst ? `Biggest zombie: ${sym(worst)} at ${worst._s.score.toFixed(1)}/100. Volume has dried up and the drawdown from ATH tells the rest. Dead tokens don't crash — they go quiet.` : `No zombie tokens in today's tracked set.`),
+    xPost(tierLine),
+    xPost(`Method: Survival Score = liquidity (35) + scale (25) + momentum resilience (25) + drawdown survival (15), from ${tag}. Full dashboard + CSV: [dashboard link]\n#Solana #LongTail @CoinGecko @Superteam`)
+  ];
+}
+/* V2-END */
+
+/* ---------- Demo dataset (illustrative values ONLY) ---------- */
+function demoSpark(base, drift){ const pts=[]; let v=base; for(let i=0;i<28;i++){ v*= (1+drift+(Math.sin(i*1.7)*0.01)); pts.push(Math.round(v*10000)/10000);} return pts; }
+const DEMO_DATA = [
+ {id:"solana",symbol:"sol",name:"Solana",current_price:212.4,market_cap:108e9,total_volume:3.9e9,price_change_percentage_7d_in_currency:4.2,price_change_percentage_30d_in_currency:11.5,ath_change_percentage:-28.4,market_cap_rank:5,sparkline_in_7d:{price:demoSpark(195,0.003)}},
+ {id:"jupiter",symbol:"jup",name:"Jupiter",current_price:0.82,market_cap:2.4e9,total_volume:96e6,price_change_percentage_7d_in_currency:-2.1,price_change_percentage_30d_in_currency:6.8,ath_change_percentage:-61.2,market_cap_rank:62,sparkline_in_7d:{price:demoSpark(0.85,-0.001)}},
+ {id:"bonk",symbol:"bonk",name:"Bonk",current_price:0.000032,market_cap:2.1e9,total_volume:210e6,price_change_percentage_7d_in_currency:9.4,price_change_percentage_30d_in_currency:-14.2,ath_change_percentage:-48.9,market_cap_rank:68,sparkline_in_7d:{price:demoSpark(0.000029,0.004)}},
+ {id:"raydium",symbol:"ray",name:"Raydium",current_price:3.41,market_cap:920e6,total_volume:48e6,price_change_percentage_7d_in_currency:1.8,price_change_percentage_30d_in_currency:-3.5,ath_change_percentage:-79.3,market_cap_rank:110,sparkline_in_7d:{price:demoSpark(3.3,0.001)}},
+ {id:"jito",symbol:"jto",name:"Jito",current_price:2.86,market_cap:880e6,total_volume:31e6,price_change_percentage_7d_in_currency:-4.6,price_change_percentage_30d_in_currency:-19.8,ath_change_percentage:-71.5,market_cap_rank:114,sparkline_in_7d:{price:demoSpark(3.1,-0.003)}},
+ {id:"pyth",symbol:"pyth",name:"Pyth Network",current_price:0.24,market_cap:820e6,total_volume:39e6,price_change_percentage_7d_in_currency:3.3,price_change_percentage_30d_in_currency:2.4,ath_change_percentage:-66.1,market_cap_rank:118,sparkline_in_7d:{price:demoSpark(0.23,0.001)}},
+ {id:"dogwifhat",symbol:"wif",name:"dogwifhat",current_price:1.12,market_cap:1.1e9,total_volume:88e6,price_change_percentage_7d_in_currency:-8.9,price_change_percentage_30d_in_currency:-32.4,ath_change_percentage:-76.8,market_cap_rank:96,sparkline_in_7d:{price:demoSpark(1.25,-0.004)}},
+ {id:"render",symbol:"render",name:"Render",current_price:6.9,market_cap:3.6e9,total_volume:120e6,price_change_percentage_7d_in_currency:5.1,price_change_percentage_30d_in_currency:18.9,ath_change_percentage:-51.7,market_cap_rank:44,sparkline_in_7d:{price:demoSpark(6.4,0.003)}},
+ {id:"demo-alpha",symbol:"dalp",name:"Demo Alpha (illustrative)",current_price:0.45,market_cap:64e6,total_volume:9.8e6,price_change_percentage_7d_in_currency:12.6,price_change_percentage_30d_in_currency:44.1,ath_change_percentage:-18.2,market_cap_rank:420,sparkline_in_7d:{price:demoSpark(0.38,0.006)}},
+ {id:"demo-beta",symbol:"dbet",name:"Demo Beta (illustrative)",current_price:0.08,market_cap:18e6,total_volume:0.42e6,price_change_percentage_7d_in_currency:-11.3,price_change_percentage_30d_in_currency:-47.6,ath_change_percentage:-88.4,market_cap_rank:610,sparkline_in_7d:{price:demoSpark(0.095,-0.005)}},
+ {id:"demo-gamma",symbol:"dgam",name:"Demo Gamma (illustrative)",current_price:1.9,market_cap:240e6,total_volume:3.1e6,price_change_percentage_7d_in_currency:-1.2,price_change_percentage_30d_in_currency:-8.7,ath_change_percentage:-57.3,market_cap_rank:260,sparkline_in_7d:{price:demoSpark(1.95,-0.001)}},
+ {id:"demo-delta",symbol:"ddel",name:"Demo Delta (illustrative)",current_price:0.012,market_cap:4.2e6,total_volume:0.05e6,price_change_percentage_7d_in_currency:-22.8,price_change_percentage_30d_in_currency:-68.9,ath_change_percentage:-96.1,market_cap_rank:840,sparkline_in_7d:{price:demoSpark(0.016,-0.007)}},
+ {id:"demo-epsilon",symbol:"deps",name:"Demo Epsilon (illustrative)",current_price:0.66,market_cap:88e6,total_volume:6.4e6,price_change_percentage_7d_in_currency:0.9,price_change_percentage_30d_in_currency:5.2,ath_change_percentage:-39.8,market_cap_rank:380,sparkline_in_7d:{price:demoSpark(0.64,0.001)}},
+ {id:"demo-zeta",symbol:"dzet",name:"Demo Zeta (illustrative)",current_price:2.3,market_cap:510e6,total_volume:11e6,price_change_percentage_7d_in_currency:-6.4,price_change_percentage_30d_in_currency:-26.3,ath_change_percentage:-82.6,market_cap_rank:190,sparkline_in_7d:{price:demoSpark(2.5,-0.002)}},
+ {id:"demo-eta",symbol:"deta",name:"Demo Eta (illustrative)",current_price:0.0031,market_cap:1.1e6,total_volume:0.004e6,price_change_percentage_7d_in_currency:-31.5,price_change_percentage_30d_in_currency:-79.2,ath_change_percentage:-98.7,market_cap_rank:990,sparkline_in_7d:{price:demoSpark(0.0045,-0.009)}},
+ {id:"demo-theta",symbol:"dthe",name:"Demo Theta (illustrative)",current_price:4.8,market_cap:1.5e9,total_volume:54e6,price_change_percentage_7d_in_currency:2.7,price_change_percentage_30d_in_currency:9.6,ath_change_percentage:-33.5,market_cap_rank:80,sparkline_in_7d:{price:demoSpark(4.6,0.001)}}
+];
+
+/* ---------- State ---------- */
+let TOKENS = [], MODE = "demo", sortKey = "score", sortDir = -1, bandFilter = "all";
+let TRAJ_CACHE = {}, HOLDINGS = null, HOLDINGS_LABEL = "", THREAD_POSTS = [];
+const sleep = ms => new Promise(r=>setTimeout(r, ms));
+
+function fmtUSD(n){
+  if (typeof n !== "number" || !isFinite(n)) return "—";
+  if (Math.abs(n) >= 1e9) return "$" + (n/1e9).toFixed(2) + "B";
+  if (Math.abs(n) >= 1e6) return "$" + (n/1e6).toFixed(1) + "M";
+  if (Math.abs(n) >= 1e3) return "$" + (n/1e3).toFixed(1) + "K";
+  return "$" + n.toFixed(2);
+}
+function fmtPrice(n){
+  if (typeof n !== "number" || !isFinite(n)) return "—";
+  if (n >= 1) return "$" + n.toLocaleString(undefined,{maximumFractionDigits:2});
+  return "$" + n.toPrecision(3);
+}
+function fmtPct(n){
+  if (typeof n !== "number" || !isFinite(n)) return "—";
+  return `<span class="${n>=0?"pos":"neg"}">${n>=0?"+":""}${n.toFixed(1)}%</span>`;
+}
+function esc(s){ return String(s??"").replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+function enrich(raw){
+  return raw.map(t=>{
+    const s = survivalScore(t);
+    return { ...t, _s:s, _band:bandOf(s), _tier:tierOf(t.market_cap) };
+  });
+}
+
+/* ---------- CoinGecko fetch ---------- */
+async function fetchLive(){
+  const keySet = COINGECKO_API_KEY && COINGECKO_API_KEY !== "YOUR_COINGECKO_ANALYST_API_KEY_HERE";
+  const base = keySet ? "https://pro-api.coingecko.com/api/v3" : "https://api.coingecko.com/api/v3";
+  const url = `${base}/coins/markets?vs_currency=usd&category=solana-ecosystem&order=market_cap_desc&per_page=100&page=1&sparkline=true&price_change_percentage=7d,30d`;
+  const headers = keySet ? { "x-cg-pro-api-key": COINGECKO_API_KEY } : {};
+  const res = await fetch(url, { headers });
+  if (!res.ok) throw new Error("CoinGecko HTTP " + res.status);
+  const data = await res.json();
+  if (!Array.isArray(data) || !data.length) throw new Error("CoinGecko returned no rows");
+  return data;
+}
+
+async function load(mode){
+  $("modeBadge").textContent = "LOADING…"; $("modeBadge").className = "badge demo";
+  $("refreshBtn").disabled = true; $("demoBtn").disabled = true;
+  $("updatedLine").innerHTML = '<span class="loading">Fetching CoinGecko market data…</span>';
+  if (mode === "live"){
+    try {
+      const raw = await fetchLive();
+      const kept = raw.filter(t=>!isExcluded(t));
+      TOKENS = enrich(kept); MODE = "live";
+      $("updatedLine").textContent = "Live CoinGecko data · fetched " + new Date().toUTCString() + " · " + TOKENS.length +
+        " tokens tracked (" + (raw.length-kept.length) + " stablecoins/wrapped/tokenized funds excluded — see methodology).";
+    } catch(e){
+      TOKENS = enrich(DEMO_DATA); MODE = "demo";
+      $("updatedLine").textContent = "Live fetch failed (" + e.message + ") — showing DEMO data with illustrative values, not live market data.";
+    }
+  } else {
+    TOKENS = enrich(DEMO_DATA); MODE = "demo";
+    $("updatedLine").textContent = "DEMO mode: illustrative values for layout and scoring demonstration — not live market data. Press “Refresh live data” for real CoinGecko data.";
+  }
+  const b = $("modeBadge");
+  b.textContent = MODE === "live" ? "● LIVE — CoinGecko" : "● DEMO DATA";
+  b.className = "badge " + MODE;
+  $("refreshBtn").disabled = false; $("demoBtn").disabled = false;
+  renderAll();
+}
+
+/* ---------- KPIs / charts / share cards ---------- */
+function stats(){
+  const withData = TOKENS.filter(t=>t._s.hasData);
+  const alive = withData.filter(t=>t._s.score>=50);
+  return {
+    n: TOKENS.length, withData: withData.length,
+    alivePct: withData.length ? alive.length/withData.length*100 : 0,
+    med: median(withData.map(t=>t._s.score)),
+    vol: TOKENS.reduce((s,t)=>s+(t.total_volume||0),0),
+    mcap: TOKENS.reduce((s,t)=>s+(t.market_cap||0),0),
+    bands: { thriving:0, alive:0, fragile:0, zombie:0, nodata:0 }
+  };
+}
+function renderKPIs(){
+  const st = stats();
+  TOKENS.forEach(t=>st.bands[t._band]++);
+  $("kpis").innerHTML = [
+    ["Tokens tracked", st.n],
+    ["Alive (score ≥ 50)", st.alivePct.toFixed(0) + "%"],
+    ["Median survival score", st.med.toFixed(1)],
+    ["Total 24h volume", fmtUSD(st.vol)],
+    ["Total market cap", fmtUSD(st.mcap)]
+  ].map(([k,v])=>`<div class="kpi"><span>${k}</span><b>${v}</b></div>`).join("");
+  return st;
+}
+const BAND_COLORS = { thriving:"#34d399", alive:"#60a5fa", fragile:"#fbbf24", zombie:"#f87171", nodata:"#9ca3af" };
+function barChart(cv, labels, values, colors, suffix){
+  const x = cv.getContext("2d"); x.clearRect(0,0,cv.width,cv.height);
+  const max = Math.max(...values, 1), bw = (cv.width-70)/Math.max(labels.length,1);
+  values.forEach((v,i)=>{
+    const h = v/max*(cv.height-80);
+    x.fillStyle = colors[i] || "#8b5cf6";
+    x.fillRect(45+i*bw+8, cv.height-45-h, bw-16, h);
+    x.fillStyle = "#f2efff"; x.font = "12px sans-serif"; x.textAlign = "center";
+    x.fillText(labels[i], 45+i*bw+bw/2, cv.height-26);
+    x.fillStyle = "#22d3ee";
+    x.fillText(v.toFixed(0)+suffix, 45+i*bw+bw/2, cv.height-52-h);
+  });
+}
+function renderCharts(st){
+  const order = ["thriving","alive","fragile","zombie","nodata"];
+  barChart($("bandChart"), order.map(b=>b[0].toUpperCase()+b.slice(1)), order.map(b=>st.bands[b]), order.map(b=>BAND_COLORS[b]), "");
+  const tiers = ["Large (>$1B)","Mid ($100M–$1B)","Small ($10M–$100M)","Micro (<$10M)"];
+  const rates = tiers.map(tier=>{
+    const g = TOKENS.filter(t=>t._tier===tier && t._s.hasData);
+    return g.length ? g.filter(t=>t._s.score>=50).length/g.length*100 : 0;
+  });
+  barChart($("tierChart"), ["Large","Mid","Small","Micro"], rates, ["#22d3ee","#8b5cf6","#fbbf24","#f87171"], "%");
+  // scatter
+  const cv = $("scatter"), x = cv.getContext("2d"); x.clearRect(0,0,cv.width,cv.height);
+  x.strokeStyle = "#342e5e"; x.beginPath();
+  [30,50,70].forEach(v=>{ const y = cv.height-35-(v/100)*(cv.height-60); x.moveTo(45,y); x.lineTo(cv.width-15,y); });
+  x.stroke();
+  x.fillStyle = "#a79fd1"; x.font = "11px sans-serif"; x.textAlign="left";
+  [30,50,70].forEach(v=>{ const y = cv.height-35-(v/100)*(cv.height-60); x.fillText(String(v), 18, y+3); });
+  x.fillText("$100K", 45, cv.height-14); x.fillText("$10M", cv.width/2-14, cv.height-14); x.fillText("$100B", cv.width-55, cv.height-14);
+  TOKENS.filter(t=>t._s.hasData).forEach(t=>{
+    const lx = clamp((Math.log10(t.market_cap)-5)/6, 0, 1);
+    const px = 45 + lx*(cv.width-70), py = cv.height-35-(t._s.score/100)*(cv.height-60);
+    x.fillStyle = BAND_COLORS[t._band]; x.beginPath(); x.arc(px,py,4.5,0,Math.PI*2); x.fill();
+  });
+}
+function renderShare(){
+  const sorted = [...TOKENS].filter(t=>t._s.hasData).sort((a,b)=>b._s.score-a._s.score);
+  const top = sorted.slice(0,3), bottom = sorted.slice(-3).reverse();
+  const card = (t,label)=>`<div class="sharecard"><span class="pill ${t._band}">${label}</span>
+    <div class="big">${t._s.score.toFixed(1)}</div><b>${esc(t.name)} (${esc((t.symbol||"").toUpperCase())})</b>
+    <div class="small">Mcap ${fmtUSD(t.market_cap)} · 24h vol ${fmtUSD(t.total_volume)} · vol/mcap ${t._s.ratio!==null?(t._s.ratio*100).toFixed(1)+"%":"—"} · 30d ${typeof t.price_change_percentage_30d_in_currency==="number"?t.price_change_percentage_30d_in_currency.toFixed(1)+"%":"—"}</div></div>`;
+  $("shareCards").innerHTML =
+    top.map(t=>card(t,"Most alive")).join("") + bottom.map(t=>card(t,"Fading fastest")).join("");
+}
+function summaryText(){
+  const st = stats();
+  const sorted = [...TOKENS].filter(t=>t._s.hasData).sort((a,b)=>b._s.score-a._s.score);
+  const top = sorted[0], bot = sorted[sorted.length-1];
+  const tag = MODE==="live" ? "Live @CoinGecko data" : "Demo snapshot";
+  return `Solana Token Survival — ${tag}\n${st.alivePct.toFixed(0)}% of ${st.withData} tracked Solana tokens still score “alive” (≥50/100). Median score ${st.med.toFixed(1)}.\nMost alive: $${(top.symbol||"").toUpperCase()} (${top._s.score.toFixed(1)}). Fading fastest: $${(bot.symbol||"").toUpperCase()} (${bot._s.score.toFixed(1)}).\nLiquidity is the life signal: dead tokens have no volume. #Solana #LongTail`;
+}
+
+/* ---------- Table ---------- */
+function sparkSVG(t){
+  const pts = t.sparkline_in_7d && t.sparkline_in_7d.price;
+  if (!Array.isArray(pts) || pts.length < 2) return "—";
+  const w=90,h=26, mn=Math.min(...pts), mx=Math.max(...pts), rg=(mx-mn)||1;
+  const step = Math.max(1, Math.floor(pts.length/28));
+  const sel = pts.filter((_,i)=>i%step===0);
+  const path = sel.map((v,i)=>`${i===0?"M":"L"}${(i/(sel.length-1)*w).toFixed(1)},${(h-2-((v-mn)/rg)*(h-4)).toFixed(1)}`).join(" ");
+  const up = sel[sel.length-1] >= sel[0];
+  return `<svg width="${w}" height="${h}"><path d="${path}" fill="none" stroke="${up?"#34d399":"#f87171"}" stroke-width="1.6"/></svg>`;
+}
+const COLS = [
+  ["market_cap_rank","#","l"],["name","Token","l"],["current_price","Price"],["market_cap","Mcap"],
+  ["total_volume","24h Vol"],["ratio","Vol/Mcap"],["c7","7d %"],["c30","30d %"],["score","Survival"],["band","Band","l"],["spark","7d trend","l"]
+];
+function sortVal(t,k){
+  if (k==="score") return t._s.score;
+  if (k==="ratio") return t._s.ratio ?? -1;
+  if (k==="c7") return t.price_change_percentage_7d_in_currency ?? -1e9;
+  if (k==="c30") return t.price_change_percentage_30d_in_currency ?? -1e9;
+  if (k==="band") return t._s.score;
+  if (k==="name") return (t.name||"").toLowerCase();
+  return t[k] ?? -1e9;
+}
+function renderTable(){
+  const q = $("q").value.trim().toLowerCase();
+  let rows = TOKENS.filter(t =>
+    (bandFilter==="all" || t._band===bandFilter) &&
+    (!q || (t.name||"").toLowerCase().includes(q) || (t.symbol||"").toLowerCase().includes(q)));
+  rows.sort((a,b)=>{ const va=sortVal(a,sortKey), vb=sortVal(b,sortKey);
+    return (typeof va==="string" ? va.localeCompare(vb) : va-vb) * sortDir; });
+  const head = COLS.map(([k,label,cls])=>`<th class="${cls||""}" data-k="${k}">${label}${sortKey===k?(sortDir===1?" ↑":" ↓"):""}</th>`).join("");
+  const body = rows.map(t=>`<tr>
+    <td class="l">${t.market_cap_rank ?? "—"}</td>
+    <td class="l"><b>${esc(t.name)}</b> <span class="small">${esc((t.symbol||"").toUpperCase())}</span><br><span class="small">${esc(t._tier)}</span></td>
+    <td>${fmtPrice(t.current_price)}</td><td>${fmtUSD(t.market_cap)}</td><td>${fmtUSD(t.total_volume)}</td>
+    <td>${t._s.ratio!==null?(t._s.ratio*100).toFixed(2)+"%":"—"}</td>
+    <td>${fmtPct(t.price_change_percentage_7d_in_currency)}</td>
+    <td>${fmtPct(t.price_change_percentage_30d_in_currency)}</td>
+    <td><b>${t._s.score.toFixed(1)}</b><div class="scorebar"><i style="width:${t._s.score}%;background:${BAND_COLORS[t._band]}"></i></div>
+      <span class="small">L${t._s.liq}·S${t._s.scale}·M${t._s.mom}·D${t._s.dd}</span></td>
+    <td class="l"><span class="pill ${t._band}">${t._band==="nodata"?"No data":t._band[0].toUpperCase()+t._band.slice(1)}</span></td>
+    <td class="l">${sparkSVG(t)}</td></tr>`).join("");
+  $("tbl").innerHTML = `<table><tr>${head}</tr>${body || '<tr><td colspan="11" class="l">No tokens match this filter.</td></tr>'}</table>
+    <p class="small">Score breakdown: L = liquidity (35) · S = scale (25) · M = momentum resilience (25) · D = drawdown survival (15).</p>`;
+  document.querySelectorAll("#tbl th").forEach(th=>th.onclick=()=>{
+    const k = th.dataset.k; if (k==="spark") return;
+    if (sortKey===k) sortDir*=-1; else { sortKey=k; sortDir = k==="name"?1:-1; }
+    renderTable();
+  });
+}
+function renderHero(){
+  const withData = TOKENS.filter(t=>t._s.hasData);
+  if (!withData.length) return;
+  const st = stats();
+  const sorted = [...withData].sort((a,b)=>b._s.score-a._s.score);
+  const top = sorted[0], bot = sorted[sorted.length-1];
+  $("heroAlive").textContent = st.alivePct.toFixed(0) + "% alive";
+  $("heroTopScore").textContent = top._s.score.toFixed(1);
+  $("heroTopName").textContent = `${top.name} ($${(top.symbol||"").toUpperCase()})`;
+  $("heroTopMeta").textContent = `Mcap ${fmtUSD(top.market_cap)} · vol/mcap ${top._s.ratio!==null?(top._s.ratio*100).toFixed(1)+"%":"—"} · 30d ${typeof top.price_change_percentage_30d_in_currency==="number"?top.price_change_percentage_30d_in_currency.toFixed(1)+"%":"—"}`;
+  $("heroBotScore").textContent = bot._s.score.toFixed(1);
+  $("heroBotName").textContent = `${bot.name} ($${(bot.symbol||"").toUpperCase()})`;
+  $("heroBotMeta").textContent = `Mcap ${fmtUSD(bot.market_cap)} · vol/mcap ${bot._s.ratio!==null?(bot._s.ratio*100).toFixed(2)+"%":"—"} · 30d ${typeof bot.price_change_percentage_30d_in_currency==="number"?bot.price_change_percentage_30d_in_currency.toFixed(1)+"%":"—"} · median score ${st.med.toFixed(1)}`;
+}
+function renderAll(){ const st = renderKPIs(); renderHero(); renderCharts(st); renderShare(); renderTable(); renderThread(); renderHoldings(); }
+
+/* ---------- Daily Survival Report thread ---------- */
+function renderThread(){
+  if (!TOKENS.length) return;
+  const dateStr = new Date().toLocaleDateString("en-US", { month:"short", day:"numeric", year:"numeric", timeZone:"UTC" }) + " UTC";
+  THREAD_POSTS = buildDailyThread(TOKENS, MODE, dateStr);
+  $("threadBox").innerHTML = THREAD_POSTS.map((p,i)=>`
+    <div class="postbox"><b>Post ${i+1}/5</b> <span class="small">(${p.length}/280 chars)</span>\n${esc(p)}
+      <div class="row"><button class="g" data-copy-post="${i}">Copy post ${i+1}</button></div></div>`).join("");
+  document.querySelectorAll("[data-copy-post]").forEach(b=>b.onclick=async ()=>{
+    try { await navigator.clipboard.writeText(THREAD_POSTS[Number(b.dataset.copyPost)]); $("threadMsg").textContent = "Post " + (Number(b.dataset.copyPost)+1) + " copied."; }
+    catch(e){ $("threadMsg").textContent = "Copy failed in this browser."; }
+  });
+}
+
+/* ---------- 30-day trajectories ---------- */
+async function fetchMarketChart(id){
+  const keySet = COINGECKO_API_KEY && COINGECKO_API_KEY !== "YOUR_COINGECKO_ANALYST_API_KEY_HERE";
+  const base = keySet ? "https://pro-api.coingecko.com/api/v3" : "https://api.coingecko.com/api/v3";
+  const url = `${base}/coins/${encodeURIComponent(id)}/market_chart?vs_currency=usd&days=30`;
+  const headers = keySet ? { "x-cg-pro-api-key": COINGECKO_API_KEY } : {};
+  const res = await fetch(url, { headers });
+  if (!res.ok) throw new Error("CoinGecko HTTP " + res.status);
+  const data = await res.json();
+  const prices = (data.prices || []).map(p=>p[1]).filter(v=>typeof v==="number" && v>0);
+  if (prices.length < 5) throw new Error("history too short");
+  return prices;
+}
+function demoTrajectory(t){
+  // Deterministic 30-point illustrative series derived from the demo token's 30d change.
+  const drift = ((t.price_change_percentage_30d_in_currency || 0) / 100) / 30;
+  const start = (t.current_price || 1) / Math.pow(1 + drift, 30);
+  return demoSpark(start, drift).concat(demoSpark(start * Math.pow(1+drift,28), drift).slice(0,2));
+}
+function drawTraj(cv, prices, label){
+  const x = cv.getContext("2d"); x.clearRect(0,0,cv.width,cv.height);
+  const mn = Math.min(...prices), mx = Math.max(...prices), rg = (mx-mn) || 1;
+  const colors = { surging:"#34d399", recovering:"#60a5fa", holding:"#c4b5fd", flatlining:"#9ca3af", fading:"#f87171" };
+  x.strokeStyle = colors[label] || "#22d3ee"; x.lineWidth = 2; x.beginPath();
+  prices.forEach((v,i)=>{ const px = 8 + i/(prices.length-1)*(cv.width-16), py = cv.height-10-((v-mn)/rg)*(cv.height-22);
+    i===0 ? x.moveTo(px,py) : x.lineTo(px,py); });
+  x.stroke();
+  x.fillStyle = "#a79fd1"; x.font = "11px sans-serif";
+  x.fillText("30d ago", 8, cv.height-2); x.textAlign="right"; x.fillText("now", cv.width-8, cv.height-2); x.textAlign="left";
+}
+async function loadTrajectories(){
+  const btn = $("trajBtn"), status = $("trajStatus"), grid = $("trajGrid");
+  const top10 = [...TOKENS].filter(t=>t._s.hasData).sort((a,b)=>(b.market_cap||0)-(a.market_cap||0)).slice(0,10);
+  if (!top10.length){ grid.innerHTML = '<div class="empty">No scored tokens available yet — load market data first.</div>'; return; }
+  btn.disabled = true;
+  const delay = (COINGECKO_API_KEY && COINGECKO_API_KEY !== "YOUR_COINGECKO_ANALYST_API_KEY_HERE") ? 150 : 400;
+  grid.innerHTML = '<div class="trajgrid" id="trajCards"></div>';
+  const cards = $("trajCards");
+  for (let i=0;i<top10.length;i++){
+    const t = top10[i];
+    status.innerHTML = `<span class="loading">Loading ${i+1}/${top10.length}: ${esc(t.name)}…</span>`;
+    let prices = TRAJ_CACHE[t.id], source = "CoinGecko market_chart · 30d";
+    if (!prices){
+      if (MODE === "demo"){ prices = demoTrajectory(t); source = "DEMO series (illustrative)"; }
+      else {
+        try { prices = await fetchMarketChart(t.id); }
+        catch(e){
+          const sp = t.sparkline_in_7d && t.sparkline_in_7d.price;
+          if (Array.isArray(sp) && sp.length >= 5){ prices = sp; source = "7-day sparkline fallback (" + e.message + ")"; }
+          else { prices = null; source = "history unavailable (" + e.message + ")"; }
+        }
+      }
+      if (prices) TRAJ_CACHE[t.id] = prices;
+      if (MODE === "live" && i < top10.length-1) await sleep(delay);
+    }
+    const card = document.createElement("div"); card.className = "trajcard";
+    if (!prices){
+      card.innerHTML = `<b>${esc(t.name)} (${esc((t.symbol||"").toUpperCase())})</b>
+        <div class="empty">Trajectory unavailable — ${esc(source)}. Survival score still applies: ${t._s.score.toFixed(1)}.</div>`;
+    } else {
+      const c = classifyTrajectory(prices);
+      card.innerHTML = `<b>${esc(t.name)} (${esc((t.symbol||"").toUpperCase())})</b>
+        <span class="pill ${c.label.replace(" ","")}">${c.label}</span>
+        <canvas width="480" height="140"></canvas>
+        <div class="small">30d change ${c.changePct===null?"—":c.changePct.toFixed(1)+"%"} · max drawdown ${c.maxDrawdownPct===null?"—":c.maxDrawdownPct.toFixed(1)+"%"} · bounce off trough ${c.bouncePct===null?"—":c.bouncePct.toFixed(1)+"%"} · survival score ${t._s.score.toFixed(1)}<br>${esc(source)} · ${c.points} points</div>`;
+      cards.appendChild(card);
+      drawTraj(card.querySelector("canvas"), prices, c.label);
+      continue;
+    }
+    cards.appendChild(card);
+  }
+  status.textContent = MODE === "demo"
+    ? "Demo trajectories shown (illustrative series). Refresh live data, then load again for real 30-day CoinGecko history."
+    : "Done — classifications computed in-page from CoinGecko 30-day history (cached for this session).";
+  btn.disabled = false;
+}
+
+/* ---------- Wallet holdings (read-only) ---------- */
+function fmtAmount(n){
+  if (typeof n !== "number" || !isFinite(n)) return "—";
+  if (n >= 1e6) return (n/1e6).toFixed(2) + "M";
+  if (n >= 1e3) return (n/1e3).toFixed(2) + "K";
+  return n.toLocaleString(undefined, { maximumFractionDigits: 4 });
+}
+function renderHoldings(){
+  const box = $("holdingsBox");
+  if (!HOLDINGS){
+    box.innerHTML = '<div class="empty">No wallet connected. Connect Phantom to score your real holdings, or use the sample preview to see how the panel works (sample amounts are illustrative).</div>';
+    return;
+  }
+  const { rows, summary } = scoreHoldings(HOLDINGS, TOKENS);
+  if (!rows.length){
+    box.innerHTML = '<div class="empty">Wallet connected, but no token holdings with a positive balance were found. Nothing to score — and nothing was signed or sent.</div>';
+    return;
+  }
+  const order = { scored:0, stablecoin:1, unscored:2 };
+  rows.sort((a,b)=> (order[a.status]-order[b.status]) || ((a.score??999)-(b.score??999)));
+  const body = rows.map(r=>{
+    const mintShort = r.mint === "native:SOL" ? "native SOL" : r.mint.slice(0,4) + "…" + r.mint.slice(-4);
+    const scoreCell = r.status === "scored"
+      ? `<b>${r.score.toFixed(1)}</b> <span class="pill ${r.band}">${r.band}</span>${r.zombie ? ' <span class="zombie-flag">ZOMBIE HOLDING</span>' : ""}`
+      : r.status === "stablecoin" ? '<span class="pill nodata">Stablecoin</span>' : '<span class="pill nodata">Unscored</span>';
+    return `<tr><td class="l"><b>${esc(r.sym || "Unknown token")}</b> <span class="small">${esc(r.name || "")}</span><br><span class="small mono">${esc(mintShort)}</span></td>
+      <td>${fmtAmount(r.amount)}</td><td>${r.value!==null && r.value!==undefined ? fmtUSD(r.value) : "—"}</td>
+      <td class="l">${scoreCell}${r.reason ? `<br><span class="small">${esc(r.reason)}</span>` : ""}</td></tr>`;
+  }).join("");
+  box.innerHTML = `
+    <div class="kpis">
+      <div class="kpi"><span>Holdings scored</span><b>${summary.scored} / ${summary.total}</b></div>
+      <div class="kpi"><span>Zombie holdings (&lt;30)</span><b>${summary.zombies}</b></div>
+      <div class="kpi"><span>Zombie share of scored value</span><b>${summary.zombieValuePct.toFixed(1)}%</b></div>
+      <div class="kpi"><span>Value-weighted survival</span><b>${summary.valueWeightedScore===null?"—":summary.valueWeightedScore.toFixed(1)}</b></div>
+    </div>
+    <p class="small">${esc(HOLDINGS_LABEL)} · ${summary.unscored} unscored · ${summary.stablecoins} stablecoin(s) labelled, not scored. Values use current CoinGecko prices from the table above${MODE==="demo" ? " (DEMO prices — illustrative)" : ""}. Not financial advice.</p>
+    <div class="tblwrap"><table><tr><th class="l">Token</th><th>Amount</th><th>Value</th><th class="l">Survival</th></tr>${body}</table></div>`;
+}
+const SAMPLE_HOLDINGS = [
+  { mint:"native:SOL", amount:2.5 },
+  { mint:"JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN", amount:500 },
+  { mint:"DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", amount:1200000 },
+  { mint:"EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm", amount:40 },
+  { mint:"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", amount:250 },
+  { mint:"7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU", amount:900 }
+];
+
+/* ---------- Export / share actions ---------- */
+function downloadCSV(){
+  const head = "rank,name,symbol,price_usd,market_cap,volume_24h,vol_mcap_ratio,change_7d_pct,change_30d_pct,ath_change_pct,survival_score,band,tier,trajectory_label,trajectory_30d_change_pct,trajectory_max_drawdown_pct,data_mode\n";
+  const lines = TOKENS.map(t=>{
+    const tr = TRAJ_CACHE[t.id] ? classifyTrajectory(TRAJ_CACHE[t.id]) : null;
+    return [t.market_cap_rank??"",`"${(t.name||"").replace(/"/g,'""')}"`,t.symbol||"",t.current_price??"",t.market_cap??"",t.total_volume??"",
+    t._s.ratio!==null?t._s.ratio.toFixed(5):"",t.price_change_percentage_7d_in_currency??"",t.price_change_percentage_30d_in_currency??"",
+    t.ath_change_percentage??"",t._s.score,t._band,`"${t._tier}"`,tr?tr.label:"",tr&&tr.changePct!==null?tr.changePct:"",tr&&tr.maxDrawdownPct!==null?tr.maxDrawdownPct:"",MODE].join(",");
+  });
+  const a = document.createElement("a");
+  const attribution = "# Data by CoinGecko (https://www.coingecko.com) - Solana Token Survival Dashboard export, mode: " + MODE + "\n";
+  a.href = URL.createObjectURL(new Blob(["\ufeff"+attribution+head+lines.join("\n")],{type:"text/csv"}));
+  a.download = "solana-token-survival.csv"; a.click();
+}
+function downloadPNG(){
+  const cv = document.createElement("canvas"); cv.width=1200; cv.height=630;
+  const x = cv.getContext("2d");
+  x.fillStyle="#0d0b1e"; x.fillRect(0,0,1200,630);
+  x.fillStyle="#8b5cf6"; x.fillRect(0,0,1200,10);
+  x.fillStyle="#f2efff"; x.font="bold 44px sans-serif"; x.fillText("Solana Token Survival", 60, 90);
+  x.fillStyle="#a79fd1"; x.font="24px sans-serif";
+  x.fillText(MODE==="live" ? "Live CoinGecko data · Long Tail hackathon" : "DEMO snapshot · Long Tail hackathon", 60, 132);
+  const st = stats();
+  x.fillStyle="#22d3ee"; x.font="bold 110px sans-serif"; x.fillText(st.alivePct.toFixed(0)+"%", 60, 290);
+  x.fillStyle="#f2efff"; x.font="28px sans-serif";
+  x.fillText(`of ${st.withData} tracked Solana tokens still score “alive” (≥50/100)`, 60, 340);
+  x.fillText(`Median survival score: ${st.med.toFixed(1)} · Total 24h volume: ${fmtUSD(st.vol)}`, 60, 392);
+  const sorted=[...TOKENS].filter(t=>t._s.hasData).sort((a,b)=>b._s.score-a._s.score);
+  x.font="26px sans-serif"; x.fillStyle="#34d399";
+  x.fillText(`Most alive: $${(sorted[0].symbol||"").toUpperCase()} — ${sorted[0]._s.score.toFixed(1)}`, 60, 462);
+  x.fillStyle="#f87171";
+  const bot=sorted[sorted.length-1];
+  x.fillText(`Fading fastest: $${(bot.symbol||"").toUpperCase()} — ${bot._s.score.toFixed(1)}`, 60, 512);
+  x.fillStyle="#a79fd1"; x.font="22px sans-serif";
+  x.fillText("Liquidity is the life signal: dead tokens have no volume.", 60, 560);
+  x.font="19px sans-serif"; x.fillStyle="#22d3ee";
+  x.fillText("Data by CoinGecko · coingecko.com", 60, 592);
+  const a=document.createElement("a"); a.href=cv.toDataURL("image/png"); a.download="solana-survival-card.png"; a.click();
+}
+
+/* ---------- Phantom (read-only) ---------- */
+async function rpc(method, params){
+  const res = await fetch(SOLANA_RPC, { method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({ jsonrpc:"2.0", id:1, method, params }) });
+  const j = await res.json();
+  if (j.error) throw new Error(j.error.message || "RPC error");
+  return j.result;
+}
+async function connectWallet(){
+  const info = $("walletInfo");
+  const provider = window.solana;
+  if (!provider || !provider.isPhantom){
+    info.textContent = "Phantom not detected in this browser. Install Phantom, then reload — or just use the dashboard without a wallet.";
+    return;
+  }
+  try {
+    info.textContent = "Waiting for Phantom approval (connection only — no signature is requested)…";
+    const resp = await provider.connect();           // connection only; no signing, no transaction
+    const addr = resp.publicKey.toString();
+    const short = addr.slice(0,4) + "…" + addr.slice(-4);
+    info.textContent = `Connected: ${short} · reading balance…`;
+    const bal = await rpc("getBalance", [addr]);
+    const sol = bal.value / 1e9;
+    info.textContent = `Connected: ${short} · SOL balance: ${sol.toFixed(4)} SOL · reading token accounts…`;
+    // Read SPL holdings from BOTH token programs (classic + Token-2022, e.g. PUMP).
+    const holdings = [];
+    if (sol > 0) holdings.push({ mint:"native:SOL", amount:sol });
+    let accountCount = 0;
+    for (const programId of ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"]){
+      try {
+        const accts = await rpc("getTokenAccountsByOwner", [addr, { programId }, { encoding: "jsonParsed" }]);
+        accountCount += accts.value.length;
+        accts.value.forEach(a=>{
+          const parsed = a.account && a.account.data && a.account.data.parsed && a.account.data.parsed.info;
+          if (!parsed) return;
+          const ui = parsed.tokenAmount && parsed.tokenAmount.uiAmount;
+          if (typeof ui === "number" && ui > 0) holdings.push({ mint: parsed.mint, amount: ui });
+        });
+      } catch(e){ /* one program failing must not block the other */ }
+    }
+    HOLDINGS = holdings;
+    HOLDINGS_LABEL = "Live wallet holdings read via public Solana RPC (read-only)";
+    info.textContent = `Connected: ${short} · SOL balance: ${sol.toFixed(4)} SOL · token accounts: ${accountCount} · holdings scored below (read-only)`;
+    renderHoldings();
+  } catch(e){
+    info.textContent = "Connection cancelled or failed: " + e.message;
+  }
+}
+
+/* ---------- Wire up ---------- */
+$("refreshBtn").onclick = ()=>load("live");
+$("demoBtn").onclick = ()=>load("demo");
+$("csvBtn").onclick = downloadCSV;
+$("pngBtn").onclick = downloadPNG;
+$("walletBtn").onclick = connectWallet;
+$("sampleWalletBtn").onclick = ()=>{
+  HOLDINGS = SAMPLE_HOLDINGS.map(h=>({ ...h }));
+  HOLDINGS_LABEL = "SAMPLE holdings preview — amounts are illustrative, not a real wallet";
+  $("walletInfo").textContent = "Sample preview (no wallet connected).";
+  renderHoldings();
+};
+$("trajBtn").onclick = loadTrajectories;
+$("threadBtn").onclick = ()=>{ renderThread(); $("threadMsg").textContent = "Thread regenerated from the data on screen."; };
+$("threadAllBtn").onclick = async ()=>{
+  if (!THREAD_POSTS.length) renderThread();
+  try { await navigator.clipboard.writeText(THREAD_POSTS.join("\n\n")); $("threadMsg").textContent = "Whole thread copied — paste post by post into X."; }
+  catch(e){ $("threadMsg").textContent = "Copy failed in this browser."; }
+};
+$("copyBtn").onclick = async ()=>{
+  try { await navigator.clipboard.writeText(summaryText()); $("copyMsg").textContent = "Copied — paste it into X."; }
+  catch(e){ $("copyMsg").textContent = "Copy failed in this browser; select the summary cards manually."; }
+};
+$("q").oninput = renderTable;
+document.querySelectorAll(".bandf").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".bandf").forEach(x=>x.classList.remove("on"));
+  b.classList.add("on"); bandFilter = b.dataset.band; renderTable();
+});
+load("live");
+</script></body></html>
