@@ -166,7 +166,7 @@ a{color:var(--b)}
   <p class="small">Honest limits: vol/mcap is a liquidity <i>proxy</i>, not order-book depth; wash trading can inflate volume; the score measures market life, not project quality or investment merit. Not financial advice.</p>
 </div>
 
-<p class="small">Data: CoinGecko API (<code>coins/markets</code>, category <code>solana-ecosystem</code>; <code>coins/{id}/market_chart</code> for 30-day trajectories). Solana RPC: public mainnet-beta endpoint, read-only calls only (<code>getBalance</code>, <code>getTokenAccountsByOwner</code>). When the API is unreachable or rate-limited, the page falls back to a clearly labelled demo dataset with illustrative values — never presented as live market data.</p>
+<p class="small">Data: CoinGecko API (<code>coins/markets</code>, category <code>solana-ecosystem</code>; <code>coins/{id}/market_chart</code> for 30-day trajectories). Solana RPC: public RPC endpoints with fallback (mainnet-beta, Alchemy demo, PublicNode), read-only calls only; holdings fall back to associated-token-account derivation + getMultipleAccounts when getTokenAccountsByOwner is browser-blocked (<code>getBalance</code>, <code>getTokenAccountsByOwner</code>). When the API is unreachable or rate-limited, the page falls back to a clearly labelled demo dataset with illustrative values — never presented as live market data.</p>
 <p class="small attrib">Data by <a href="https://www.coingecko.com" target="_blank" rel="noopener">CoinGecko</a> · Built for the CoinGecko × Superteam Long Tail hackathon (Analytics, Data &amp; Media) · Solana RPC reads are public and read-only · Not financial advice.</p>
 </div>
 
@@ -180,7 +180,11 @@ a{color:var(--b)}
    GitHub submission, leave the placeholder in place.
    ============================================================ */
 const COINGECKO_API_KEY = "YOUR_COINGECKO_ANALYST_API_KEY_HERE";
-const SOLANA_RPC = "https://api.mainnet-beta.solana.com";
+const SOLANA_RPCS = [
+  "https://api.mainnet-beta.solana.com",
+  "https://solana-mainnet.g.alchemy.com/v2/demo",
+  "https://solana-rpc.publicnode.com"
+];
 const $ = id => document.getElementById(id);
 
 /* SCORE-START (pure functions — unit-tested by test harness) */
@@ -782,11 +786,116 @@ function downloadPNG(){
 
 /* ---------- Phantom (read-only) ---------- */
 async function rpc(method, params){
-  const res = await fetch(SOLANA_RPC, { method:"POST", headers:{"Content-Type":"application/json"},
-    body: JSON.stringify({ jsonrpc:"2.0", id:1, method, params }) });
-  const j = await res.json();
-  if (j.error) throw new Error(j.error.message || "RPC error");
-  return j.result;
+  let lastErr = null;
+  for (const url of SOLANA_RPCS){
+    try {
+      const res = await fetch(url, { method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({ jsonrpc:"2.0", id:1, method, params }) });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const j = await res.json();
+      if (j.error) throw new Error(j.error.message || "RPC error");
+      return j.result;
+    } catch(e){ lastErr = e; }
+  }
+  throw lastErr || new Error("RPC unreachable");
+}
+
+/* --- Associated-token-account derivation (read-only fallback) ---
+   Some public RPC endpoints reject getTokenAccountsByOwner from browsers
+   (HTTP 403). The fallback derives the wallet's associated token accounts
+   for every mint in MINT_MAP and reads them with getMultipleAccounts,
+   which public endpoints accept. Derivation is pure SHA-256 + ed25519
+   curve checking (BigInt), validated against on-chain vectors. */
+const B58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+function b58decode(str){
+  let n = 0n;
+  for (const c of str){ const i = B58_ALPHABET.indexOf(c); if (i < 0) throw new Error("bad base58"); n = n*58n + BigInt(i); }
+  let bytes = [];
+  while (n > 0n){ bytes.unshift(Number(n & 255n)); n >>= 8n; }
+  let pad = 0; while (pad < str.length && str[pad] === "1") pad++;
+  return new Uint8Array([...Array(pad).fill(0), ...bytes]);
+}
+function b58encode(bytes){
+  let n = 0n;
+  for (const b of bytes) n = (n << 8n) + BigInt(b);
+  let s = "";
+  while (n > 0n){ s = B58_ALPHABET[Number(n % 58n)] + s; n /= 58n; }
+  let pad = 0; while (pad < bytes.length && bytes[pad] === 0) pad++;
+  return "1".repeat(pad) + s;
+}
+const ED_P = (1n << 255n) - 19n;
+const ED_D = ((-121665n * modInv(121666n)) % ED_P + ED_P) % ED_P;
+function modPow(base, exp){
+  let r = 1n; base %= ED_P;
+  while (exp > 0n){ if (exp & 1n) r = r*base % ED_P; base = base*base % ED_P; exp >>= 1n; }
+  return r;
+}
+function modInv(a){ return modPow(((a % ED_P) + ED_P) % ED_P, ED_P - 2n); }
+function isOnCurve(bytes){
+  if (bytes.length !== 32) return false;
+  let y = 0n;
+  for (let i = 31; i >= 0; i--) y = (y << 8n) + BigInt(bytes[i]);
+  const sign = Number((BigInt(bytes[31]) >> 7n) & 1n);
+  y &= (1n << 255n) - 1n;
+  if (y >= ED_P) return false;
+  const yy = y*y % ED_P;
+  const x2 = (yy - 1n) * modInv(ED_D*yy + 1n) % ED_P;
+  let x = modPow(((x2 % ED_P) + ED_P) % ED_P, (ED_P + 3n) / 8n);
+  if ((x*x - x2) % ED_P !== 0n) x = x * modPow(2n, (ED_P - 1n) / 4n) % ED_P;
+  if ((x*x - x2) % ED_P !== 0n) return false;
+  return !(x === 0n && sign === 1);
+}
+async function findPda(seeds, programIdBytes){
+  const enc = new TextEncoder();
+  for (let bump = 255; bump >= 0; bump--){
+    const parts = [...seeds, new Uint8Array([bump]), programIdBytes, enc.encode("ProgramDerivedAddress")];
+    const buf = new Uint8Array(parts.reduce((a,p)=>a+p.length,0));
+    let off = 0; for (const p of parts){ buf.set(p, off); off += p.length; }
+    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", buf));
+    if (!isOnCurve(hash)) return hash;
+  }
+  throw new Error("no PDA found");
+}
+async function deriveAta(ownerB58, mintB58, tokenProgramB58){
+  const ataProg = b58decode("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
+  const pda = await findPda([b58decode(ownerB58), b58decode(tokenProgramB58), b58decode(mintB58)], ataProg);
+  return b58encode(pda);
+}
+async function readHoldingsViaAta(addr){
+  const tokenPrograms = ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"];
+  const mints = Object.keys(MINT_MAP);
+  const atas = [];
+  for (const mint of mints)
+    for (const prog of tokenPrograms)
+      atas.push({ mint, ata: await deriveAta(addr, mint, prog) });
+  const out = [];
+  for (let i = 0; i < atas.length; i += 100){
+    const batch = atas.slice(i, i+100);
+    const res = await rpc("getMultipleAccounts", [batch.map(b=>b.ata), { encoding:"base64" }]);
+    const values = (res && res.value) || [];
+    for (let k = 0; k < batch.length; k++){
+      const acc = values[k];
+      if (!acc || !acc.data) continue;
+      const raw = Uint8Array.from(atob(acc.data[0]), c=>c.charCodeAt(0));
+      if (raw.length < 72) continue;
+      let amt = 0n;
+      for (let b = 71; b >= 64; b--) amt = (amt << 8n) + BigInt(raw[b]);
+      if (amt > 0n) out.push({ mint: batch[k].mint, rawAmount: amt });
+    }
+  }
+  if (!out.length) return out;
+  // decimals per mint (mint account byte 44)
+  const mintRes = await rpc("getMultipleAccounts", [out.map(o=>o.mint), { encoding:"base64" }]);
+  const mv = (mintRes && mintRes.value) || [];
+  return out.map((o, idx)=>{
+    let decimals = 0;
+    const acc = mv[idx];
+    if (acc && acc.data){
+      const raw = Uint8Array.from(atob(acc.data[0]), c=>c.charCodeAt(0));
+      if (raw.length > 44) decimals = raw[44];
+    }
+    return { mint: o.mint, amount: Number(o.rawAmount) / Math.pow(10, decimals) };
+  }).filter(o => o.amount > 0);
 }
 async function connectWallet(){
   const info = $("walletInfo");
@@ -820,9 +929,16 @@ async function connectWallet(){
         });
       } catch(e){ /* one program failing must not block the other */ }
     }
+    if (!holdings.some(h=>h.mint !== "native:SOL")){
+      try {
+        const viaAta = await readHoldingsViaAta(addr);
+        viaAta.forEach(h=>holdings.push(h));
+        if (viaAta.length) accountCount = Math.max(accountCount, viaAta.length);
+      } catch(e){ /* ATA fallback is best-effort; empty holdings remain honest */ }
+    }
     HOLDINGS = holdings;
     HOLDINGS_LABEL = "Live wallet holdings read via public Solana RPC (read-only)";
-    info.textContent = `Connected: ${short} · SOL balance: ${sol.toFixed(4)} SOL · token accounts: ${accountCount} · holdings scored below (read-only)`;
+    info.textContent = `Connected: ${addr} · SOL balance: ${sol.toFixed(4)} SOL · token accounts: ${accountCount} · holdings scored below (read-only)`;
     renderHoldings();
   } catch(e){
     info.textContent = "Connection cancelled or failed: " + e.message;
